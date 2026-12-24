@@ -1,0 +1,41 @@
+name: Render film
+on: workflow_dispatch
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        chunk: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo snap install blender --classic
+      - run: >
+          blender -b --factory-startup --python-exit-code 1 -P scripts/film.py --
+          --engine cycles --no-haze --samples 32
+          --chunk ${{ matrix.chunk }} --chunks 20 --out render/final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.chunk }}
+          path: render/final/*.png
+          retention-days: 1
+
+  video:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: render/final
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: bash scripts/mux.sh render/final film.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film
+          path: film.mp4
